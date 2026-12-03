@@ -61,7 +61,7 @@ while (( $(date +%s) - start < MAX_SECONDS )); do
     fi
     if grep -qiE 'out of (host )?capacity|TooManyRequests|InternalError|"status": (429|500)' <<<"$out"; then
       echo "  $(grep -oiE '"message": "[^"]{0,120}' <<<"$out" | head -1)"
-      sleep 10
+      sleep 20
       continue
     fi
     echo "Erro inesperado:"
