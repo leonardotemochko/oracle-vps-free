@@ -2,7 +2,7 @@ name: Criar VPS Oracle Always Free
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 concurrency:
@@ -58,3 +58,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow disable launch.yml --repo "$GITHUB_REPOSITORY"
+
+      # O cron do GitHub é pouco confiável; então cada execução sem sucesso dispara a próxima.
+      - name: Agendar a próxima tentativa
+        if: steps.launch.outputs.created == 'no'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 60
+          gh workflow run launch.yml --repo "$GITHUB_REPOSITORY" --ref main
