@@ -13,11 +13,16 @@ MAX_SECONDS="${MAX_SECONDS:-240}"
 SLEEP_SECONDS="${SLEEP_SECONDS:-30}"
 C="$OCI_TENANCY"
 
+existing_id() {
+  local id
+  id=$(oci compute instance list -c "$C" --display-name "$NAME" \
+    --query "data[?\"lifecycle-state\"!='TERMINATED' && \"lifecycle-state\"!='TERMINATING'].id | [0]" \
+    --raw-output 2>/dev/null || true)
+  [[ -n "$id" && "$id" != "null" ]] && echo "$id"
+}
+
 # Já existe? Então não faz nada.
-existing=$(oci compute instance list -c "$C" --display-name "$NAME" \
-  --query "data[?\"lifecycle-state\"!='TERMINATED' && \"lifecycle-state\"!='TERMINATING'].id | [0]" \
-  --raw-output 2>/dev/null || true)
-if [[ -n "$existing" && "$existing" != "null" ]]; then
+if existing=$(existing_id); then
   echo "Instância '$NAME' já existe: $existing"
   echo "created=already" >> "${GITHUB_OUTPUT:-/dev/null}"
   exit 0
@@ -59,9 +64,20 @@ while (( $(date +%s) - start < MAX_SECONDS )); do
       echo "created=yes" >> "${GITHUB_OUTPUT:-/dev/null}"
       exit 0
     fi
-    if grep -qiE 'out of (host )?capacity|TooManyRequests|InternalError|"status": (429|500)' <<<"$out"; then
+    if grep -qiE 'out of (host )?capacity|TooManyRequests|InternalError|ServiceUnavailable|"status": (429|5[0-9][0-9])' <<<"$out"; then
       echo "  $(grep -oiE '"message": "[^"]{0,120}' <<<"$out" | head -1)"
       sleep 20
+      continue
+    fi
+    # Timeout de rede: o pedido pode ter chegado à Oracle. Confere antes de seguir.
+    if grep -qiE 'ConnectTimeout|ReadTimeout|timed out|ConnectionError|RequestException' <<<"$out"; then
+      echo "  Timeout de rede; conferindo se a VM foi criada mesmo assim"
+      sleep 30
+      if existing=$(existing_id); then
+        echo "Criada! $existing"
+        echo "created=yes" >> "${GITHUB_OUTPUT:-/dev/null}"
+        exit 0
+      fi
       continue
     fi
     echo "Erro inesperado:"
