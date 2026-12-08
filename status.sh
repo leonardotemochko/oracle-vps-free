@@ -18,7 +18,7 @@ ids=$(oci compute instance list -c "$C" --all \
   --query "data[?\"lifecycle-state\"!='TERMINATED'].id" --raw-output | tr -d '[]", ' | grep -v '^$')
 
 echo "== Busca em todos os compartimentos e regiões assinadas (instâncias e discos de boot)"
-for r in $(oci iam region-subscription list -c "$C" --query 'data[]."region-name"' --raw-output | tr -d '[]", '); do
+for r in $(oci iam region-subscription list --tenancy-id "$C" --query 'data[]."region-name"' --raw-output | tr -d '[]", '); do
   echo "-- $r"
   oci search resource structured-search --region "$r" \
     --query-text "query instance, bootvolume resources" \
