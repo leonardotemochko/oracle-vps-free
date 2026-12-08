@@ -17,8 +17,24 @@ oci compute instance list -c "$C" --all \
 ids=$(oci compute instance list -c "$C" --all \
   --query "data[?\"lifecycle-state\"!='TERMINATED'].id" --raw-output | tr -d '[]", ' | grep -v '^$')
 
+echo "== Busca em todos os compartimentos e regiões assinadas (instâncias e discos de boot)"
+for r in $(oci iam region-subscription list -c "$C" --query 'data[]."region-name"' --raw-output | tr -d '[]", '); do
+  echo "-- $r"
+  oci search resource structured-search --region "$r" \
+    --query-text "query instance, bootvolume resources" \
+    --query 'data.items[].{tipo:"resource-type",nome:"display-name",estado:"lifecycle-state",criado:"time-created"}' \
+    --output table 2>&1 | grep -v '^$' || true
+done
+
+echo "== Uso de núcleos Ampere A1 (limite Always Free: 4)"
+for ad in $(oci iam availability-domain list -c "$C" --query 'data[].name' --raw-output | tr -d '[]", '); do
+  oci limits resource-availability get -c "$C" --service-name compute \
+    --limit-name standard-a1-core-count --availability-domain "$ad" \
+    --query "data.{ad:'$ad',usado:used,disponivel:available}" --output table 2>&1 | grep -v '^$' || true
+done
+
 if [[ -z "$ids" ]]; then
-  echo "Nenhuma instância ativa: a VPS NÃO foi criada."
+  echo "Nenhuma instância ativa no compartimento raiz: a VPS do workflow NÃO foi criada."
   exit 0
 fi
 
